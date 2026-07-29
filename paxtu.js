@@ -4,9 +4,20 @@ const fs = require('fs');
 const BASE_URL = 'https://paxtu.escoteiros.org.br/paxtu/main.do';
 const SESSION_FILE = 'paxtu-session.json';
 const TEST_MODE = false;
-const OUTPUT_DIR = './output';
 
-if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR);
+// Ramo vem por parâmetro: node paxtu.js "Escoteiro"  (default: Sênior)
+const RAMOS_VALIDOS = ['Lobinho', 'Escoteiro', 'Sênior', 'Pioneiro'];
+const RAMO = process.argv[2] || 'Sênior';
+if (!RAMOS_VALIDOS.includes(RAMO)) {
+  console.error(`[fatal] Ramo inválido: "${RAMO}". Use um de: ${RAMOS_VALIDOS.join(', ')}`);
+  process.exit(1);
+}
+
+// Uma pasta por ramo, senão rodar com ramos diferentes sobrescreve os
+// associado_N.json uns dos outros sem nenhum aviso.
+const OUTPUT_DIR = `./output/${RAMO}`;
+
+if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
 function step(label, fn) {
   return async (...args) => {
@@ -181,19 +192,32 @@ const extractEspecialidades = step('Extrair especialidades do associado', async 
 
 // ---------- Filtro de Ramo ----------
 
-const setFiltroRamoSenior = step('Definir filtro Ramo = Sênior', async (page) => {
+const setFiltroRamo = step(`Definir filtro Ramo = ${RAMO}`, async (page) => {
   // A seta (trigger) é uma <img> irmã do input, não o próprio input — clicar
   // no input às vezes não dispara a abertura da lista. Há 4 setas na tela,
   // na mesma ordem dos filtros: Registro definitivo(0), Categoria(1), Ramo(2), Ativo(3).
   const ramoTrigger = page.locator('img.x-form-arrow-trigger').nth(2);
   await ramoTrigger.click();
 
-  const opcaoSenior = page.locator('.x-combo-list-item', { hasText: 'Sênior' }).filter({ hasText: /^Sênior$/ });
-  await opcaoSenior.first().waitFor({ state: 'visible', timeout: 5000 });
-  await opcaoSenior.first().click();
+  const opcaoRamo = page.locator('.x-combo-list-item', { hasText: RAMO })
+    .filter({ hasText: new RegExp(`^${RAMO}$`) });
+  await opcaoRamo.first().waitFor({ state: 'visible', timeout: 5000 });
+  await opcaoRamo.first().click();
+
+  // Espera o dropdown fechar de vez antes de clicar em "Pesquisar" — clicar
+  // rápido demais pode deixar esse clique cair no overlay da lista ainda
+  // aberta (que intercepta o pointer event e engole o clique em silêncio).
+  await page.waitForTimeout(500);
 
   // Botão de busca real: <table class="x-btn-wrap x-btn botao-procurar"><button>...
-  await page.locator('table.botao-procurar button').first().click();
+  const btnPesquisar = page.locator('table.botao-procurar button').first();
+  await btnPesquisar.waitFor({ state: 'visible', timeout: 5000 });
+  try {
+    await btnPesquisar.click({ timeout: 5000 });
+  } catch (err) {
+    console.warn(`[AVISO] Clique em "Pesquisar" falhou na 1ª tentativa: ${err.message}. Tentando com force...`);
+    await btnPesquisar.click({ force: true });
+  }
 
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
   await page.waitForTimeout(500);
@@ -277,7 +301,7 @@ async function run() {
   await page.getByText('Dados dos Associados', { exact: true }).click();
   await page.waitForTimeout(1000);
 
-  await setFiltroRamoSenior(page);
+  await setFiltroRamo(page);
 
   const resultados = [];
   let continuar = true;

@@ -3,12 +3,14 @@
 Script de automação (Playwright) para extrair dados de associados do sistema
 [Paxtu](https://paxtu.escoteiros.org.br) (sistema de gestão de grupos escoteiros).
 
-Atualmente extrai, para cada associado do Ramo Sênior:
+Atualmente extrai, para cada associado de um Ramo (Lobinho, Escoteiro, Sênior
+ou Pioneiro — escolhido por parâmetro):
 
 - Nome (primeiro nome + inicial do sobrenome, ex: `"Caio B."`)
 - Especialidades conquistadas, com os itens de cada uma (descrição, data, se está concluído)
 
-Cada associado processado é salvo como um arquivo JSON separado em `output/associado_N.json`.
+Cada associado processado é salvo como um arquivo JSON separado em
+`output/<Ramo>/associado_N.json`.
 
 ## Requisitos
 
@@ -39,7 +41,7 @@ salva em `paxtu-session.json` e o browser fecha sozinho.
 ### 2. Rodar a extração
 
 ```bash
-node paxtu.js
+node paxtu.js <ramo>
 ```
 
 Se não existir `paxtu-session.json`, o próprio `run()` chama `generateSession()`
